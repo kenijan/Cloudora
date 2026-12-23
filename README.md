@@ -80,14 +80,14 @@ flask --app run.py run --debug
 ## Telegram login flow
 
 1. The client requests `POST /api/v1/auth/telegram/challenge`.
-2. The API returns a short-lived challenge ID and a `https://t.me/<bot>?start=<challenge>` deep link.
-3. The user opens the bot link. The bot receives `/start <challenge>` in a private chat.
+2. The API returns a challenge ID, a separate private polling secret, and a `https://t.me/<bot>?start=<challenge>` deep link.
+3. The client stores the polling secret securely and opens the Telegram deep link. The user starts the bot in a private chat.
 4. Configure the bot webhook to `POST /api/v1/auth/telegram/webhook` and set Telegram's webhook secret token to the same value as `TELEGRAM_WEBHOOK_SECRET`.
 5. The webhook verifies the secret header, validates the private-chat update, and completes the challenge for the Telegram account.
-6. The client polls `GET /api/v1/auth/telegram/challenge/<challenge_id>`. When complete, the API returns a signed bearer token.
+6. The client polls `GET /api/v1/auth/telegram/challenge/<challenge_id>` with the `X-Cloudora-Poll-Secret` header. When complete, the API returns a signed bearer token.
 7. The client sends `Authorization: Bearer <token>` to `GET /api/v1/auth/me`.
 
-The webhook URL must be publicly reachable over HTTPS for Telegram to deliver updates. Do not expose the webhook secret or bot token in client applications.
+The polling secret is separate from the deep-link challenge ID so that possession of a forwarded Telegram link alone does not grant access to the resulting session. The webhook URL must be publicly reachable over HTTPS for Telegram to deliver updates. Do not expose the webhook secret, polling secret, or bot token in public client logs.
 
 ## API endpoints
 
