@@ -12,6 +12,10 @@ class BaseConfig:
     SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'cloudora.db'}")
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     JSON_SORT_KEYS = False
+    TELEGRAM_BOT_USERNAME = os.getenv("TELEGRAM_BOT_USERNAME", "").lstrip("@")
+    TELEGRAM_WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "")
+    AUTH_TOKEN_MAX_AGE_SECONDS = int(os.getenv("AUTH_TOKEN_MAX_AGE_SECONDS", "604800"))
+    TELEGRAM_LOGIN_CHALLENGE_TTL_SECONDS = int(os.getenv("TELEGRAM_LOGIN_CHALLENGE_TTL_SECONDS", "300"))
 
 
 class DevelopmentConfig(BaseConfig):
@@ -22,6 +26,10 @@ class TestingConfig(BaseConfig):
     TESTING = True
     SECRET_KEY = "test-only-secret"
     SQLALCHEMY_DATABASE_URI = "sqlite://"
+    TELEGRAM_BOT_USERNAME = "cloudora_test_bot"
+    TELEGRAM_WEBHOOK_SECRET = "test-webhook-secret"
+    AUTH_TOKEN_MAX_AGE_SECONDS = 3600
+    TELEGRAM_LOGIN_CHALLENGE_TTL_SECONDS = 300
 
 
 class ProductionConfig(BaseConfig):
