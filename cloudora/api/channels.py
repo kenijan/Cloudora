@@ -5,7 +5,7 @@ import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import timedelta
+from datetime import timedelta, datetime, timezone
 
 from flask import current_app, jsonify, request
 from sqlalchemy.exc import IntegrityError
@@ -25,7 +25,7 @@ def _telegram_api(method, payload):
     body = urllib.parse.urlencode(payload).encode("utf-8")
     request_object = urllib.request.Request(url, data=body, method="POST")
     try:
-        with urllib.request.urlopen(request_object, timeout=8) as response:
+        with urllib.request.urlopen(request_object, timeout=4) as response:
             result = json.loads(response.read().decode("utf-8"))
         if result.get("ok"):
             return result.get("result")
@@ -184,7 +184,6 @@ def process_channel_post(update):
         connection = StorageConnection(user_id=challenge.user_id)
         db.session.add(connection)
 
-    from datetime import datetime, timezone
     connection.telegram_channel_id = channel_id
     connection.channel_title = chat.get("title")
     connection.bot_is_admin = True
