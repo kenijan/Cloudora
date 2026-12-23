@@ -1,3 +1,4 @@
+import hashlib
 import hmac
 import secrets
 from datetime import timedelta
@@ -55,8 +56,13 @@ def create_telegram_challenge():
         return _response_error("TELEGRAM_NOT_CONFIGURED", "Telegram bot username is not configured.", 503)
 
     challenge_id = secrets.token_urlsafe(32)
+    poll_secret = secrets.token_urlsafe(32)
     expires_at = utcnow() + timedelta(seconds=current_app.config["TELEGRAM_LOGIN_CHALLENGE_TTL_SECONDS"])
-    challenge = TelegramLoginChallenge(id=challenge_id, expires_at=expires_at)
+    challenge = TelegramLoginChallenge(
+        id=challenge_id,
+        poll_secret_hash=hashlib.sha256(poll_secret.encode("utf-8")).hexdigest(),
+        expires_at=expires_at
+    )
     db.session.add(challenge)
     db.session.commit()
 
@@ -64,6 +70,7 @@ def create_telegram_challenge():
         "success": True,
         "data": {
             "challenge_id": challenge_id,
+            "poll_secret": poll_secret,
             "status": "pending",
             "expires_at": expires_at.isoformat() + "Z",
             "deep_link": f"https://t.me/{bot_username}?start={challenge_id}"
@@ -76,6 +83,11 @@ def get_telegram_challenge(challenge_id):
     challenge = db.session.get(TelegramLoginChallenge, challenge_id)
     if challenge is None:
         return _response_error("CHALLENGE_NOT_FOUND", "Login challenge was not found.", 404)
+
+    supplied_poll_secret = request.headers.get("X-Cloudora-Poll-Secret", "")
+    supplied_hash = hashlib.sha256(supplied_poll_secret.encode("utf-8")).hexdigest()
+    if not supplied_poll_secret or not hmac.compare_digest(challenge.poll_secret_hash, supplied_hash):
+        return _response_error("INVALID_POLL_SECRET", "Challenge polling authorization failed.", 401)
 
     if challenge.status == "pending" and challenge.expires_at <= utcnow():
         challenge.status = "expired"
@@ -100,12 +112,12 @@ def telegram_webhook():
     message = update.get("message") or {}
     chat = message.get("chat") or {}
     sender = message.get("from") or {}
-    text = message.get("text") or ""
+    message_text = message.get("text") or ""
 
     if chat.get("type") != "private" or not sender.get("id"):
         return jsonify({"success": True, "data": {"accepted": True}}), 200
 
-    parts = text.strip().split()
+    parts = message_text.strip().split()
     if len(parts) != 2 or parts[0].split("@", 1)[0] != "/start":
         return jsonify({"success": True, "data": {"accepted": True}}), 200
 
