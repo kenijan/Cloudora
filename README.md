@@ -6,13 +6,17 @@ Cloudora is an open-source, cross-platform personal cloud-storage platform that 
 
 ## Project status
 
-Milestone 01 — foundation scaffold. This repository currently contains the Flask application foundation, database models, versioned health API, configuration, migrations setup, and automated tests. Telegram integration and user-facing storage features are not implemented yet.
+- Milestone 01: Flask foundation, database models, configuration, health endpoint, and test scaffold.
+- Milestone 02: Telegram bot deep-link authentication, one-time login challenges, webhook verification, signed bearer session tokens, and authentication tests.
+
+Storage, Telegram channel linking, and file transfer are not implemented yet.
 
 ## Architecture
 
 - Backend: Python, Flask application factory, Flask-SQLAlchemy, Flask-Migrate
 - Database: SQLite by default; PostgreSQL through `DATABASE_URL`
 - API: REST under `/api/v1`
+- Authentication: Telegram bot deep link + secret-protected webhook; signed bearer session tokens
 - Tests: pytest
 - Future clients: React + TypeScript web, Tauri desktop, React Native mobile
 
@@ -20,6 +24,8 @@ Milestone 01 — foundation scaffold. This repository currently contains the Fla
 
 - Python 3.11 or newer
 - pip
+- A Telegram bot created through BotFather
+- A public HTTPS endpoint for the Telegram webhook in deployed environments
 - Optional: PostgreSQL for hosted deployments
 
 ## Setup
@@ -40,6 +46,16 @@ pip install -e ".[dev]"
 Copy-Item .env.example .env
 ```
 
+Set these values in `.env`:
+
+- `SECRET_KEY`: long, random application signing key
+- `TELEGRAM_BOT_USERNAME`: bot username without the `@`
+- `TELEGRAM_WEBHOOK_SECRET`: random secret used to verify Telegram webhook requests
+- `AUTH_TOKEN_MAX_AGE_SECONDS`: bearer session lifetime
+- `TELEGRAM_LOGIN_CHALLENGE_TTL_SECONDS`: login challenge lifetime
+
+Never commit `.env` or real secrets.
+
 ## Initialize the database
 
 ```bash
@@ -48,7 +64,12 @@ flask --app run.py db migrate -m "initial schema"
 flask --app run.py db upgrade
 ```
 
-For a clean development database, the first migration can be generated with the commands above. Commit generated migration files.
+For an existing database, generate and apply a new migration after updating the models:
+
+```bash
+flask --app run.py db migrate -m "add telegram login challenges"
+flask --app run.py db upgrade
+```
 
 ## Run
 
@@ -56,9 +77,27 @@ For a clean development database, the first migration can be generated with the 
 flask --app run.py run --debug
 ```
 
-The API health endpoint is:
+## Telegram login flow
 
-`GET http://127.0.0.1:5000/api/v1/health`
+1. The client requests `POST /api/v1/auth/telegram/challenge`.
+2. The API returns a short-lived challenge ID and a `https://t.me/<bot>?start=<challenge>` deep link.
+3. The user opens the bot link. The bot receives `/start <challenge>` in a private chat.
+4. Configure the bot webhook to `POST /api/v1/auth/telegram/webhook` and set Telegram's webhook secret token to the same value as `TELEGRAM_WEBHOOK_SECRET`.
+5. The webhook verifies the secret header, validates the private-chat update, and completes the challenge for the Telegram account.
+6. The client polls `GET /api/v1/auth/telegram/challenge/<challenge_id>`. When complete, the API returns a signed bearer token.
+7. The client sends `Authorization: Bearer <token>` to `GET /api/v1/auth/me`.
+
+The webhook URL must be publicly reachable over HTTPS for Telegram to deliver updates. Do not expose the webhook secret or bot token in client applications.
+
+## API endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/v1/auth/telegram/challenge` | Create login challenge |
+| GET | `/api/v1/auth/telegram/challenge/<id>` | Poll challenge status and receive session token |
+| POST | `/api/v1/auth/telegram/webhook` | Receive Telegram bot updates |
+| GET | `/api/v1/auth/me` | Read authenticated account |
+| GET | `/api/v1/health` | Service health |
 
 ## Test
 
@@ -66,13 +105,9 @@ The API health endpoint is:
 pytest
 ```
 
-## Configuration
-
-See `.env.example`. Never commit real credentials, Telegram bot tokens, signing keys, or encryption keys.
-
 ## Security status
 
-This foundation does not yet implement authentication, tenant authorization, Telegram channel ownership checks, or file transfer. Do not expose it as a production service until those controls are implemented and tested.
+This is an early development foundation. It does not yet implement refresh tokens, logout/revocation, rate limiting, bot webhook registration, tenant-scoped storage authorization, or production monitoring. Do not expose it as a production service until those controls are implemented and reviewed.
 
 ## License
 
