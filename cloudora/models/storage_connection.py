@@ -6,7 +6,10 @@ from cloudora.extensions import db
 
 class StorageConnection(db.Model):
     __tablename__ = "storage_connections"
-    __table_args__ = (db.UniqueConstraint("user_id", name="uq_storage_connection_user"),)
+    __table_args__ = (
+        db.UniqueConstraint("user_id", name="uq_storage_connection_user"),
+        db.UniqueConstraint("telegram_channel_id", name="uq_storage_connection_channel"),
+    )
 
     id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid4()))
     user_id = db.Column(db.String(36), db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
