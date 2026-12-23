@@ -109,6 +109,11 @@ def telegram_webhook():
         return _response_error("INVALID_WEBHOOK_SECRET", "Webhook verification failed.", 401)
 
     update = request.get_json(silent=True) or {}
+    if update.get("channel_post"):
+        from cloudora.api.channels import process_channel_post
+        connected = process_channel_post(update)
+        return jsonify({"success": True, "data": {"accepted": True, "channel_connected": connected}}), 200
+
     message = update.get("message") or {}
     chat = message.get("chat") or {}
     sender = message.get("from") or {}
