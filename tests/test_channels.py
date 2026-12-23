@@ -1,9 +1,14 @@
+from datetime import timedelta
+import hashlib
+import secrets
+
 from itsdangerous import URLSafeTimedSerializer
 
 
 def create_access_token(app, user_id):
     with app.app_context():
-        return URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="cloudora-auth-v1").dumps({"sub": user_id})
+        serializer = URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="cloudora-auth-v1")
+        return serializer.dumps({"sub": user_id})
 
 
 def create_active_user(app):
@@ -40,7 +45,8 @@ def test_channel_connection_challenge_and_polling(app, client, monkeypatch):
     code = payload["verification_code"]
 
     monkeypatch.setattr(channels, "_bot_can_store_in_channel", lambda _channel_id: True)
-    assert channels.process_channel_post({"channel_post": {"chat": {"id": -100123, "type": "channel", "title": "Private Vault"}, "text": code}}) is True
+    with app.app_context():
+        assert channels.process_channel_post({"channel_post": {"chat": {"id": -100123, "type": "channel", "title": "Private Vault"}, "text": code}}) is True
 
     poll_response = client.get(
         f"/api/v1/storage/telegram/channel/challenge/{challenge_id}",
@@ -64,11 +70,8 @@ def test_channel_connection_challenge_and_polling(app, client, monkeypatch):
 def test_channel_post_with_wrong_code_does_not_connect(app, monkeypatch):
     from cloudora.api import channels
     from cloudora.extensions import db
-    from cloudora.models import User, TelegramChannelChallenge
-    from datetime import timedelta
+    from cloudora.models import TelegramChannelChallenge, User
     from cloudora.models.telegram_channel_challenge import utcnow
-    import hashlib
-    import secrets
 
     with app.app_context():
         user = User(status="active")
@@ -87,3 +90,13 @@ def test_channel_post_with_wrong_code_does_not_connect(app, monkeypatch):
         monkeypatch.setattr(channels, "_bot_can_store_in_channel", lambda _channel_id: True)
         assert channels.process_channel_post({"channel_post": {"chat": {"id": -100999, "type": "channel"}, "text": "not-the-code"}}) is False
         assert challenge.status == "pending"
+
+
+def test_channel_webhook_requires_telegram_secret(client):
+    response = client.post(
+        "/api/v1/auth/telegram/webhook",
+        headers={"X-Telegram-Bot-Api-Secret-Token": "wrong"},
+        json={"channel_post": {"chat": {"id": -1001, "type": "channel"}, "text": "CLOUDORA-invalid"}}
+    )
+
+    assert response.status_code == 401
